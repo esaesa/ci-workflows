@@ -1,0 +1,66 @@
+name: Encrypted private build fixture
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: encrypted-ci-fixture
+  cancel-in-progress: false
+jobs:
+  build:
+    # Only the owner's manual dispatch on this repository's main branch.
+    if: ${{ github.repository == 'esaesa/ci-workflows' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Clone and build in a temporary workspace
+        id: private_build
+        shell: bash
+        env:
+          CODE_DEPLOY_KEY: ${{ secrets.CODE_DEPLOY_KEY }}
+          CODE_SSH_URL: ${{ secrets.CODE_SSH_URL }}
+          CLONE_KNOWN_HOSTS: ${{ secrets.CLONE_KNOWN_HOSTS }}
+          RESULT_RECIPIENT_CERT: ${{ secrets.RESULT_RECIPIENT_CERT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d "$RUNNER_TEMP/private-ci.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          mkdir -p "$work/results" "$work/build-home"
+          test -n "$CODE_DEPLOY_KEY" && test -n "$CODE_SSH_URL" && test -n "$CLONE_KNOWN_HOSTS" && test -n "$RESULT_RECIPIENT_CERT"
+          printf '%s\n' "$CODE_DEPLOY_KEY" > "$work/clone.key"
+          printf '%s\n' "$CLONE_KNOWN_HOSTS" > "$work/known_hosts"
+          printf '%s\n' "$RESULT_RECIPIENT_CERT" > "$work/recipient.pem"
+          chmod 600 "$work/clone.key"
+          ok=false
+          if GIT_SSH_COMMAND="ssh -F /dev/null -i $work/clone.key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts -o BatchMode=yes" git clone --depth 1 --single-branch --branch main -- "$CODE_SSH_URL" "$work/source" > "$work/results/clone.log" 2>&1; then
+            rm -f -- "$work/clone.key"
+            unset CODE_DEPLOY_KEY CODE_SSH_URL CLONE_KNOWN_HOSTS RESULT_RECIPIENT_CERT
+            git -C "$work/source" rev-parse HEAD > "$work/results/source-commit.txt"
+            if (cd "$work/source" && env -i PATH=/usr/bin:/bin HOME="$work/build-home" CI_OUTPUT_DIR="$work/results" bash ./build.sh) > "$work/results/build.log" 2>&1; then
+              ok=true
+            fi
+          else
+            rm -f -- "$work/clone.key"
+            unset CODE_DEPLOY_KEY CODE_SSH_URL CLONE_KNOWN_HOSTS RESULT_RECIPIENT_CERT
+          fi
+          printf '%s\n' "$ok" > "$work/results/build-ok.txt"
+          tar -C "$work/results" -czf "$work/result.tgz" .
+          if ! openssl cms -encrypt -binary -aes-256-gcm -in "$work/result.tgz" -outform DER -out "$RUNNER_TEMP/private-ci-result.cms" -recip "$work/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256 > "$work/crypto.log" 2>&1; then
+            rm -f -- "$RUNNER_TEMP/private-ci-result.cms"
+            echo "Encryption failed; no artifacts will be uploaded."
+            exit 1
+          fi
+          echo "encrypted=true" >> "$GITHUB_OUTPUT"
+          echo "build_ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "Build output and logs have been encrypted."
+      - name: Upload only encrypted artifact
+        if: steps.private_build.outputs.encrypted == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-ci-result
+          path: ${{ runner.temp }}/private-ci-result.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Report build outcome
+        if: steps.private_build.outputs.build_ok != 'true'
+        run: exit 1
