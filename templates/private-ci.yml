@@ -1,0 +1,44 @@
+# Copy into the PRIVATE project's .github/workflows/ci.yml, review and pin first.
+# This runs on a dedicated, isolated, pre-provisioned self-hosted runner.
+name: Private project CI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: [self-hosted, Linux, isolated-ci]
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: esaesa/ci-workflows
+          ref: REPLACE_WITH_REVIEWED_TOOLKIT_COMMIT
+          path: toolkit
+          persist-credentials: false
+      - name: Run profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CI_TOOLKIT_DIR="$GITHUB_WORKSPACE/toolkit"
+          export CI_OUTPUT_DIR="$RUNNER_TEMP/private-ci-results"
+          export CI_RUNNER_OS="$RUNNER_OS"
+          mkdir "$CI_OUTPUT_DIR"
+          bash "$GITHUB_WORKSPACE/source/ci/hosted-build.sh"
+      - name: Retain results in private repository
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: private-ci-${{ runner.os }}
+          path: ${{ runner.temp }}/private-ci-results
+          retention-days: 1
+          if-no-files-found: warn
+      - name: Clean temporary output
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/private-ci-results"

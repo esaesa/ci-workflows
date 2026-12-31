@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "description": "Go with optional .NET on Windows; replace sample paths for project",
+  "platforms": {
+    "Linux": {
+      "requires": [
+        "Go (project go.mod version)"
+      ],
+      "steps": [
+        {
+          "name": "Go tests",
+          "argv": [
+            "go",
+            "test",
+            "-count=1",
+            "./..."
+          ]
+        },
+        {
+          "name": "Go build",
+          "argv": [
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "{out}/bin/app",
+            "./cmd/app"
+          ]
+        }
+      ],
+      "artifacts": []
+    },
+    "Windows": {
+      "requires": [
+        "Go (project go.mod version)",
+        ".NET SDK (project global.json version)"
+      ],
+      "steps": [
+        {
+          "name": "Go tests",
+          "argv": [
+            "go",
+            "test",
+            "-count=1",
+            "./..."
+          ]
+        },
+        {
+          "name": "Go build",
+          "argv": [
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "{out}/bin/app.exe",
+            "./cmd/app"
+          ]
+        },
+        {
+          "name": ".NET tests",
+          "argv": [
+            "dotnet",
+            "test",
+            "-c",
+            "Release"
+          ]
+        },
+        {
+          "name": ".NET publish",
+          "argv": [
+            "dotnet",
+            "publish",
+            "src/App/App.csproj",
+            "-c",
+            "Release",
+            "--no-self-contained",
+            "-o",
+            "{out}/bin/desktop"
+          ]
+        }
+      ],
+      "artifacts": []
+    }
+  }
+}

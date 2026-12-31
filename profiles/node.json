@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "description": "Node web build with lockfile; change output path if project differs",
+  "platforms": {
+    "Linux": {
+      "requires": [
+        "Node/npm pinned by project"
+      ],
+      "steps": [
+        {
+          "name": "Install locked dependencies",
+          "argv": [
+            "npm",
+            "ci"
+          ]
+        },
+        {
+          "name": "Tests",
+          "argv": [
+            "npm",
+            "test"
+          ]
+        },
+        {
+          "name": "Build",
+          "argv": [
+            "npm",
+            "run",
+            "build"
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "from": "dist",
+          "to": "bin/dist"
+        }
+      ]
+    }
+  }
+}

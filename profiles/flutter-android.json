@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "description": "Flutter Android QA; debug APK only, not Play release signing",
+  "platforms": {
+    "Linux": {
+      "requires": [
+        "Flutter pinned by project",
+        "Android SDK/Java pinned by project"
+      ],
+      "steps": [
+        {
+          "name": "Fetch dependencies",
+          "argv": [
+            "flutter",
+            "pub",
+            "get"
+          ]
+        },
+        {
+          "name": "Analyze",
+          "argv": [
+            "flutter",
+            "analyze"
+          ]
+        },
+        {
+          "name": "Tests",
+          "argv": [
+            "flutter",
+            "test"
+          ]
+        },
+        {
+          "name": "Debug APK",
+          "argv": [
+            "flutter",
+            "build",
+            "apk",
+            "--debug"
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "from": "build/app/outputs/flutter-apk/app-debug.apk",
+          "to": "bin/app-debug.apk"
+        }
+      ]
+    }
+  }
+}

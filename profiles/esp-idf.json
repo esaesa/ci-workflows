@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "description": "ESP-IDF build with configured project target and activated SDK; replace app.bin with project binary",
+  "platforms": {
+    "Linux": {
+      "requires": [
+        "ESP-IDF pinned by project; source export.sh",
+        "Python toolchain provisioned"
+      ],
+      "steps": [
+        {
+          "name": "Firmware build",
+          "argv": [
+            "idf.py",
+            "build"
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "from": "build/app.bin",
+          "to": "bin/app.bin"
+        },
+        {
+          "from": "build/bootloader/bootloader.bin",
+          "to": "bin/bootloader.bin"
+        },
+        {
+          "from": "build/partition_table/partition-table.bin",
+          "to": "bin/partition-table.bin"
+        },
+        {
+          "from": "build/flash_args",
+          "to": "bin/flash_args"
+        }
+      ]
+    }
+  }
+}

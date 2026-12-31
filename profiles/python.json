@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "description": "Python package build in dedicated virtual environment",
+  "platforms": {
+    "Linux": {
+      "requires": [
+        "Python pinned by project",
+        "Activated disposable virtualenv"
+      ],
+      "steps": [
+        {
+          "name": "Install test/build requirements",
+          "argv": [
+            "{python}",
+            "-m",
+            "pip",
+            "install",
+            "-r",
+            "requirements-dev.txt"
+          ]
+        },
+        {
+          "name": "Tests",
+          "argv": [
+            "{python}",
+            "-m",
+            "pytest"
+          ]
+        },
+        {
+          "name": "Wheel/source dist",
+          "argv": [
+            "{python}",
+            "-m",
+            "build",
+            "--outdir",
+            "{out}/bin"
+          ]
+        }
+      ],
+      "artifacts": []
+    }
+  }
+}

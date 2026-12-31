@@ -15,3 +15,73 @@ Decrypt the encrypted artifact on the recipient machine:
 openssl cms -decrypt -binary -inform DER -in paired-ci-result.cms -recip result-recipient.pem -inkey result-private.pem -out result.tgz
 tar -tzf result.tgz
 ```
+
+## Reusable build profiles
+
+The public controller remains dedicated to the currently paired project. Do not
+use it as an arbitrary private-repository build service or grant it account-wide
+access. For other private applications, use the private workflow template on a
+project-scoped isolated self-hosted worker (or private hosted compute quota).
+A reusable workflow executed by a private caller is billed to the caller.
+
+The common contract is `ci/hosted-build.sh`: from the source root it runs trusted
+tests/builds, writes selected deliverables and `summary.tsv` to `CI_OUTPUT_DIR`,
+and returns nonzero on failure. `CI_RUNNER_OS` selects the platform;
+`CI_TOOLKIT_DIR` refers to the reviewed shared toolkit. Existing custom scripts
+continue to work unchanged. No signing, deployment, hardware interactions or
+production secrets belong in these profiles.
+
+| Profile | Starter target | SDK required on worker |
+| --- | --- | --- |
+| `go-dotnet` | Go Linux/Windows; .NET Windows | Go and .NET |
+| `flutter-android` | Linux Flutter analyze/test/debug APK | Flutter, Java, Android SDK |
+| `node` | Linux npm ci/test/build | Node, npm |
+| `esp-idf` | Linux firmware binaries | activated ESP-IDF toolchain |
+| `python` | Linux tests and wheel/sdist | Python, disposable venv |
+
+Starter recipes, not automatically inferred project build paths. Review the
+manifest against the project's lockfiles, SDK versions, entrypoints, outputs,
+and required test coverage. `requires` describes SDK prerequisites; it does not
+install them. Install pinned SDKs in the isolated worker image. Use only an
+approved source revision and trusted dependencies. A debug APK is not a signed
+release AAB. Native hardware tests remain a separate local qualification step.
+
+From a reviewed checkout of this toolkit:
+
+```sh
+python3 scripts/profile.py init node --root /path/to/private/project --private-workflow
+```
+
+This safely creates `ci/profile.json`, `ci/hosted-build.sh`, and optionally a
+manual owner-only private workflow pinned to the exact toolkit commit. It refuses
+to overwrite existing files. The template expects a dedicated Linux worker
+labeled `isolated-ci`; provision the required SDKs before enabling it. Use an
+ephemeral job workspace, restrict runner registration to the project, and never
+register a production host with access to unrelated workloads or credentials.
+Remove the optional self-hosted workflow file if you prefer launching locally.
+The private template uploads results to the calling **private repository** only.
+
+### Owner-side encrypted build and retrieval
+
+Run on the trusted recipient machine (Python 3.10+, authenticated GitHub CLI,
+OpenSSL). The recipient certificate/private key must already be provisioned
+locally. Neither is read into a public log or sent as plaintext; the private
+key is never uploaded. Use an expected commit when testing a particular revision.
+
+```sh
+python3 scripts/ci.py --keydir /secure/recipient --out /secure/results build
+# Resume or verify a completed run without starting another:
+python3 scripts/ci.py --keydir /secure/recipient --out /secure/results fetch RUN_ID
+```
+
+The controller correlates the dispatch with an opaque random request ID, waits
+for completion, downloads encrypted-only artifacts, authenticates CMS decryption,
+checks matching source revisions and build status, and retains the ciphertext.
+Plaintext is temporary unless `--keep-plaintext` is explicitly supplied. It
+rejects missing/unexpected/duplicate archive members and unexpected commit IDs.
+A public artifact's encryption protects its contents, not public run metadata.
+
+The clone and encryption shell scripts are shared in `scripts/`, with the
+current paired project workflow remaining fixed to authorized owner dispatch.
+There is no public menu allowing arbitrary repository selection. No new access
+keys or project pairings are created by the profile initializer.
