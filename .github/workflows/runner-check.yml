@@ -1,0 +1,20 @@
+name: Public runner verification
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  smoke:
+    name: Runner smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Verify runner
+        shell: bash
+        run: |
+          set -eu
+          printf 'Standard GitHub-hosted runner is available.\n'
+          printf 'OS: %s\n' "${RUNNER_OS}"
+          git --version
