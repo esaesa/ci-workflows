@@ -85,3 +85,41 @@ The clone and encryption shell scripts are shared in `scripts/`, with the
 current paired project workflow remaining fixed to authorized owner dispatch.
 There is no public menu allowing arbitrary repository selection. No new access
 keys or project pairings are created by the profile initializer.
+
+## Trusted local controller: multiple repositories
+
+`enroll.py` is an owner-side administrative tool, not a GitHub Actions job. On a
+trusted local Linux controller with authenticated owner `gh`, Git and OpenSSH,
+it inventories explicitly owned repositories, assigns one read-only deploy key
+per private repository, verifies Git access, and writes a private registry. Public
+repositories need no credential. It does not edit application files, workflow
+settings, or the public paired workflow's secrets. Do not upload this registry,
+private keys, or owner credentials to GitHub artifacts, workflow secrets or caches.
+Review the scope before enrolling. For a single repository, use `one OWNER/REPO`
+instead of `all`.
+
+```sh
+python3 scripts/enroll.py --owner YOUR_ACCOUNT --root "$HOME/.config/local-ci-controller" all
+```
+
+The directory and per-repository key directories are private (0700), keys and
+registry 0600. Run `local-project.py` without the GitHub admin token, using the
+repository-specific key for read operations. `check` verifies current remote
+HEAD; `clone` creates a new destination, shallow, no submodule fetch or LFS
+payload download. It refuses to overwrite and never executes project code.
+
+```sh
+python3 scripts/local-project.py --root "$HOME/.config/local-ci-controller" list
+python3 scripts/local-project.py --root "$HOME/.config/local-ci-controller" check OWNER/REPO
+python3 scripts/local-project.py --root "$HOME/.config/local-ci-controller" clone OWNER/REPO /path/to/new-checkout
+```
+
+The registry includes suggested build profiles, not tested project build recipes.
+Use `profile.py init` after reviewing actual SDK and entrypoints. Isolate each
+private build from the controller's administrative CLI credentials, key store,
+production services and other source workspaces; the controller performs clone
+before transferring the needed source into a dedicated worker. Remove access by
+revoking the specific deploy key in that repository; never remove other keys.
+Do not give unrelated private projects blanket access from a public hosted
+workflow. For CI compute on those projects, use project-scoped private workflows
+with hosted quota or isolated self-hosted workers as described above.
