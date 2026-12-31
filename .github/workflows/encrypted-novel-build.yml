@@ -7,6 +7,13 @@ on:
         description: Optional opaque request ID
         type: string
         required: false
+      artifact_mode:
+        description: Artifact packaging mode (full or slim)
+        type: choice
+        default: full
+        options:
+          - full
+          - slim
 permissions:
   contents: read
 concurrency:
@@ -51,6 +58,8 @@ jobs:
         env:
           CLONE_OK: ${{ steps.clone.outputs.ok }}
           NEXT_PUBLIC_RECAPTCHA_SITE_KEY: ${{ secrets.NOVEL_RECAPTCHA_SITE_KEY }}
+          CI_ARTIFACT_MODE: ${{ inputs.artifact_mode || 'full' }}
+          GZIP: '-1'
         run: bash scripts/paired-build.sh
       - name: Upload only encrypted artifact
         if: steps.private_build.outputs.encrypted == 'true'
