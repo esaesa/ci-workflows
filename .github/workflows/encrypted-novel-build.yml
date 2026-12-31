@@ -1,0 +1,65 @@
+name: Encrypted Novel Co. CI
+run-name: Novel Co CI ${{ inputs.request_id || 'manual' }}
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Optional opaque request ID
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: novel-co-encrypted-ci
+  cancel-in-progress: false
+jobs:
+  build:
+    if: ${{ github.repository == 'esaesa/ci-workflows' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout trusted public CI toolkit
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install pinned Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Ensure pinned npm 10.9.9
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(npm --version)" != "10.9.9" ]]; then
+            npm install -g --no-fund --no-audit npm@10.9.9
+          fi
+          node --version
+          npm --version
+      - name: Clone paired Novel Co. source
+        id: clone
+        shell: bash
+        env:
+          CODE_DEPLOY_KEY: ${{ secrets.NOVEL_CODE_DEPLOY_KEY }}
+          CODE_SSH_URL: ${{ secrets.NOVEL_CODE_SSH_URL }}
+          CLONE_KNOWN_HOSTS: ${{ secrets.NOVEL_CLONE_KNOWN_HOSTS }}
+          RESULT_RECIPIENT_CERT: ${{ secrets.NOVEL_RESULT_RECIPIENT_CERT }}
+        run: bash scripts/paired-clone.sh
+      - name: Run trusted build and encrypt output
+        id: private_build
+        shell: bash
+        env:
+          CLONE_OK: ${{ steps.clone.outputs.ok }}
+          NEXT_PUBLIC_RECAPTCHA_SITE_KEY: ${{ secrets.NOVEL_RECAPTCHA_SITE_KEY }}
+        run: bash scripts/paired-build.sh
+      - name: Upload only encrypted artifact
+        if: steps.private_build.outputs.encrypted == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: encrypted-novel-ci-result-Linux
+          path: ${{ runner.temp }}/paired-ci-result.cms
+          if-no-files-found: error
+          retention-days: 1
+      - name: Report build outcome
+        if: steps.private_build.outputs.build_ok != 'true'
+        run: exit 1
