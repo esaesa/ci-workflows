@@ -1,19 +1,17 @@
 # CI workflows
-Public workflow examples and a paired private source fixture. The standard runner check uses GitHub-hosted Windows and Ubuntu. The encrypted build is deliberately limited to the paired test repository, manually dispatched by the repository owner on main.
+Public CI infrastructure for one explicitly paired private software project. The authenticated source URL and read-only deploy key are repository secrets. The private project owns its trusted CI build recipe; no source is mirrored here.
 
-## Security
-- One repository-specific read-only SSH deploy key; never a broad personal access token.
-- Strict SSH host-key verification and no fork/pull-request triggers. No GitHub token permissions.
-- Clone and build output are redirected to a temporary local file. Only an authenticated encrypted CMS archive is uploaded; never the source, raw output or plaintext build logs.
-- The public recipient certificate encrypts with AES-256-GCM and RSA-OAEP. The recipient's private decryption key is kept off GitHub.
-- Public workflow metadata and encrypted artifacts remain public. Any person who can edit and run the workflow can access its secrets; only trusted owners may do so. The runner executes trusted private code in plaintext in memory/on ephemeral disk; this is not end-to-end source encryption.
-- Use only for projects associated with this workflow repository and consistent with GitHub Actions terms. Never add blanket private-repository credentials.
+## Running
+Owner-only manual dispatch on main. Standard GitHub-hosted Linux and Windows jobs run unsigned builds and tests; no deployments, release signing or third-party credentials. Build and test output, logs and artifacts are encrypted with AES-256-GCM and RSA-OAEP before upload. No dependency caches or raw workflow artifacts containing private project data are published. The independent standard-runner verification workflow remains available.
 
-Decrypt locally (requires the separate recipient certificate and private key):
+## Security boundaries
+Only a dedicated read-only clone credential is configured; never an account-wide personal access token. The clone credential is removed before the build step. GitHub-owned actions are pinned. There are no automatic pull-request or fork triggers for the encrypted build.
+
+Public metadata (run status, runner OS, sizes and durations) remains public. The encrypted archive is downloadable but requires the recipient private key, which is held outside GitHub. The trusted source executes in plaintext in an ephemeral runner, and a malicious workflow or dependency could disclose it. Restrict repository write access to the owner and follow GitHub Actions terms for the associated project.
+
+Decrypt the encrypted artifact on the recipient machine:
 
 ```sh
-openssl cms -decrypt -binary -inform DER -in private-ci-result.cms -recip result-recipient.pem -inkey result-private.pem -out result.tgz
+openssl cms -decrypt -binary -inform DER -in paired-ci-result.cms -recip result-recipient.pem -inkey result-private.pem -out result.tgz
 tar -tzf result.tgz
 ```
-
-No deployment or signing secrets are required for this proof.
