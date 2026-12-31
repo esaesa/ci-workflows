@@ -123,3 +123,25 @@ revoking the specific deploy key in that repository; never remove other keys.
 Do not give unrelated private projects blanket access from a public hosted
 workflow. For CI compute on those projects, use project-scoped private workflows
 with hosted quota or isolated self-hosted workers as described above.
+
+## Workflows in this repository
+
+See [`AGENTS.md`](AGENTS.md) for the complete coding-agent operational guide and security checklist.
+
+| Workflow | Purpose | Runner & pinned SDKs | Secrets namespace | Encrypted artifact |
+| --- | --- | --- | --- | --- |
+| `.github/workflows/encrypted-build.yml` | Paired Go/.NET project CI | `ubuntu-latest`, `windows-latest` (Go `1.26.0`, .NET `10.0.x`) | `CODE_*`, `CLONE_KNOWN_HOSTS`, `RESULT_RECIPIENT_CERT` | `encrypted-ci-result-<OS>` |
+| `.github/workflows/encrypted-novel-build.yml` | Paired Node static-export CI | `ubuntu-latest` (Node `22.24.0`, npm `10.9.9`, `GZIP=-1`) | `NOVEL_*` | `encrypted-novel-ci-result-Linux` |
+| `.github/workflows/runner-check.yml` | Standard runner health check | `ubuntu-latest` | None | None |
+
+### Encrypted Node workflow (`encrypted-novel-build.yml`)
+
+Runs owner-only manual dispatch on `main` using its own isolated `NOVEL_*`
+secrets (never touching the Go/.NET pairing secrets), pinned `actions/setup-node`
+with `package-manager-cache: false`, and fast compression (`GZIP=-1`):
+
+- `request_id` (optional): opaque random token to correlate the dispatched run.
+- `artifact_mode` (`full` | `slim`, default `full`):
+  - `full`: packages the complete `bin/out/` static export alongside `out.sha256`, `out-manifest.json`, `source-commit.txt`, and `summary.tsv`.
+  - `slim`: always runs the full release gate and writes the complete `out.sha256` manifest covering every exported file, then omits immutable pinned bulk asset directories from `bin/out/` so the encrypted artifact shrinks by ~85–90%. The trusted deployment host verifies all omitted files against live hashes via `sha256sum -c` before activation and fails closed if any omitted file differs.
+- Keep all deployment SSH keys, recipient private keys, and CDN/purge credentials strictly off GitHub. On the paired Node project checkout, use `node scripts/ci-release.mjs doctor` followed by `npm run release:ci` to dispatch, download, decrypt, verify checksums, and delta-deploy reproducibly in one command.
